@@ -5,6 +5,7 @@
  */
 
 import { Lalezar, Readex_Pro } from "next/font/google";
+import SeasonAnnounceButton from "./SeasonAnnounceButton";
 import s from "./SeasonFarewell.module.css";
 
 const display = Lalezar({ subsets: ["arabic", "latin"], weight: "400", variable: "--farewell-display" });
@@ -80,6 +81,7 @@ export default function SeasonFarewell() {
             <section className={s.next}>
                 <h2>الدستور بيد خالد، ونائبه طلال</h2>
                 <p>من السنة الجاية العميد خالد الزير، ونائب العميد طلال التميمي. انتظروا النقلة الجاية، وشكراً لكم.</p>
+                <SeasonAnnounceButton />
             </section>
         </div>
     );

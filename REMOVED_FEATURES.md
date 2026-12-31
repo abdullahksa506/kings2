@@ -311,3 +311,4 @@ git checkout eafe4a3 -- src/app/manga src/app/api/manga
 
 - **لفتح الموقع:** غيّر `SEASON_CLOSED` إلى `false` في `src/lib/season.ts` وادفع.
 - **للحذف الكامل بعدها:** احذف `src/lib/season.ts` و`src/components/SeasonFarewell.tsx` و`src/components/SeasonFarewell.module.css`، والشرط في `src/app/layout.tsx`.
+- **زر الخبر لمرة وحدة:** `src/components/SeasonAnnounceButton.tsx` و`src/app/api/season/announce/route.ts`، وحالته في Firestore: `seasonState/farewell-2026`.
