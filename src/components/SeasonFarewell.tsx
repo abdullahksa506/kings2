@@ -42,18 +42,23 @@ export default function SeasonFarewell() {
     return (
         <div role="main" className={`${s.page} ${display.variable} ${text.variable}`}>
             <div className={s.stage}>
-                <svg viewBox="66 28 668 370" className={s.art} role="img" aria-label="التاج ينتقل من العميد شوكا إلى العميد خالد">
-                    <path d="M590 150 C 540 20, 260 20, 210 118" fill="none" stroke="#FBDDB0" strokeWidth="5" strokeLinecap="round" strokeDasharray="2 16" />
+                <svg viewBox="8 28 772 378" className={s.art} role="img" aria-label="التاج ينتقل من العميد شوكا إلى العميد خالد، ومعه طلال نائب العميد">
+                    <path d="M640 150 C 590 20, 370 20, 322 118" fill="none" stroke="#FBDDB0" strokeWidth="5" strokeLinecap="round" strokeDasharray="2 16" />
 
-                    <polygon points={seal(596, 268, 126)} fill="#0AA77E" />
-                    <circle cx="596" cy="268" r="98" fill="none" stroke="#FBDDB0" strokeWidth="3" />
-                    <text x="596" y="284" className={s.name}>شوكا</text>
-                    <text x="596" y="322" className={s.year}>عميد 2026</text>
+                    <polygon points={seal(646, 268, 126)} fill="#0AA77E" />
+                    <circle cx="646" cy="268" r="98" fill="none" stroke="#FBDDB0" strokeWidth="3" />
+                    <text x="646" y="284" className={s.name}>شوكا</text>
+                    <text x="646" y="322" className={s.year}>عميد 2026</text>
 
-                    <polygon points={seal(204, 268, 126)} fill="#FBDDB0" />
-                    <circle cx="204" cy="268" r="98" fill="none" stroke="#17224D" strokeWidth="3" />
-                    <text x="204" y="284" className={`${s.name} ${s.dark}`}>خالد</text>
-                    <text x="204" y="322" className={`${s.year} ${s.dark}`}>عميد 2027</text>
+                    <polygon points={seal(316, 268, 126)} fill="#FBDDB0" />
+                    <circle cx="316" cy="268" r="98" fill="none" stroke="#17224D" strokeWidth="3" />
+                    <text x="316" y="284" className={`${s.name} ${s.dark}`}>خالد</text>
+                    <text x="316" y="322" className={`${s.year} ${s.dark}`}>عميد 2027</text>
+
+                    <polygon points={seal(106, 306, 94, 18)} fill="#EE402B" />
+                    <circle cx="106" cy="306" r="73" fill="none" stroke="#FBDDB0" strokeWidth="3" />
+                    <text x="106" y="316" className={`${s.name} ${s.deputy}`}>طلال</text>
+                    <text x="106" y="345" className={`${s.year} ${s.deputyYear}`}>نائب العميد</text>
 
                     <g className={s.crown}><g transform="scale(1.15)"><Crown /></g></g>
                 </svg>
@@ -73,8 +78,8 @@ export default function SeasonFarewell() {
             </section>
 
             <section className={s.next}>
-                <h2>الدستور بيد خالد من السنة الجاية</h2>
-                <p>انتظروا النقلة الجاية تحت رئاسة العميد خالد الزير. وشكراً لكم.</p>
+                <h2>الدستور بيد خالد، ونائبه طلال</h2>
+                <p>من السنة الجاية العميد خالد الزير، ونائب العميد طلال التميمي. انتظروا النقلة الجاية، وشكراً لكم.</p>
             </section>
         </div>
     );

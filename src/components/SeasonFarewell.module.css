@@ -21,15 +21,17 @@
 .art { width: min(100%, 780px); max-height: 40vh; display: block; }
 .name { font: 400 66px var(--farewell-display), sans-serif; fill: #fff4e1; text-anchor: middle; }
 .year { font: 600 25px var(--farewell-text), sans-serif; fill: #fff4e1; text-anchor: middle; }
+.name.deputy { font-size: 50px; }
+.year.deputyYear { font-size: 21px; }
 .name.dark, .year.dark { fill: #17224d; }
 
 /* الوضع النهائي هو الأصل: التاج فوق خالد. الحركة إضافة فقط. */
-.crown { transform: translate(204px, 112px); animation: pass 2.6s cubic-bezier(.45, .05, .35, 1) .5s backwards; }
+.crown { transform: translate(316px, 112px); animation: pass 2.6s cubic-bezier(.45, .05, .35, 1) .5s backwards; }
 @keyframes pass {
-    0%, 12% { transform: translate(596px, 112px) rotate(0deg); }
-    55% { transform: translate(400px, 58px) rotate(-14deg); }
-    88% { transform: translate(204px, 120px) rotate(0deg); }
-    100% { transform: translate(204px, 112px) rotate(0deg); }
+    0%, 12% { transform: translate(646px, 112px) rotate(0deg); }
+    55% { transform: translate(481px, 58px) rotate(-14deg); }
+    88% { transform: translate(316px, 120px) rotate(0deg); }
+    100% { transform: translate(316px, 112px) rotate(0deg); }
 }
 @media (prefers-reduced-motion: reduce) { .crown { animation: none; } }
 
