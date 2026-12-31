@@ -302,3 +302,12 @@ git checkout eafe4a3 -- src/app/manga src/app/api/manga
 - `OPENROUTER_API_KEY` و `OPENROUTER_MODEL` — كانا للمانجا فقط، تقدر تشيلهما
 
 **تأكيد:** الميزة كانت معزولة تماماً — ما لمست أي تقييم ولا ترتيب ولا حسبة. حذفها ما أثّر على شي.
+
+---
+
+## 🏁 إقفال الموسم (ديسمبر 2026)
+
+صفحة ختام 2026 تظهر بدل كل صفحات الموقع. **ما انحذف شي**: البيانات والصفحات والـ API كما هي.
+
+- **لفتح الموقع:** غيّر `SEASON_CLOSED` إلى `false` في `src/lib/season.ts` وادفع.
+- **للحذف الكامل بعدها:** احذف `src/lib/season.ts` و`src/components/SeasonFarewell.tsx` و`src/components/SeasonFarewell.module.css`، والشرط في `src/app/layout.tsx`.

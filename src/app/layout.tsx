@@ -9,6 +9,9 @@ import "./royal-mobile.css";
 import { AuthProvider } from "@/context/AuthContext";
 // 🔧 بوابة الصيانة — تغطي كل الروابط. للحذف: REMOVED_FEATURES.md
 import MaintenanceGate from "@/components/MaintenanceGate";
+// 🏁 صفحة ختام الموسم. لفتح الموقع: SEASON_CLOSED = false في src/lib/season.ts
+import SeasonFarewell from "@/components/SeasonFarewell";
+import { SEASON_CLOSED } from "@/lib/season";
 import { Toaster } from "sonner";
 import { Viewport } from "next";
 
@@ -88,12 +91,18 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
       </head>
       <body suppressHydrationWarning className={`${inter.className} bg-slate-950 text-slate-50 min-h-screen selection:bg-amber-500/30 pb-safe pt-safe pl-safe pr-safe`}>
-        <Toaster position="top-center" theme="dark" />
-        <AuthProvider>
-          <MaintenanceGate>
-            {children}
-          </MaintenanceGate>
-        </AuthProvider>
+        {SEASON_CLOSED ? (
+          <SeasonFarewell />
+        ) : (
+          <>
+            <Toaster position="top-center" theme="dark" />
+            <AuthProvider>
+              <MaintenanceGate>
+                {children}
+              </MaintenanceGate>
+            </AuthProvider>
+          </>
+        )}
       </body>
     </html>
   );
