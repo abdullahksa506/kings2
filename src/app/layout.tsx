@@ -9,9 +9,10 @@ import "./royal-mobile.css";
 import { AuthProvider } from "@/context/AuthContext";
 // 🔧 بوابة الصيانة — تغطي كل الروابط. للحذف: REMOVED_FEATURES.md
 import MaintenanceGate from "@/components/MaintenanceGate";
-// 🏁 صفحة ختام الموسم. لفتح الموقع: SEASON_CLOSED = false في src/lib/season.ts
+// 🏁 صفحة ختام الموسم: تختفي لما يستلم خالد وطلال المنصب (governance/state)
 import SeasonFarewell from "@/components/SeasonFarewell";
 import { SEASON_CLOSED } from "@/lib/season";
+import { getGovernance } from "@/lib/governance.server";
 import { Toaster } from "sonner";
 import { Viewport } from "next";
 
@@ -35,6 +36,9 @@ export const viewport: Viewport = {
   themeColor: "#f59e0b",
   viewportFit: "cover",
 };
+
+// حالة الموسم تنقرا مع كل طلب، عشان الموقع ينفتح لحظة الاستلام بدون نشر جديد.
+export const dynamic = "force-dynamic";
 
 // Inline script that runs BEFORE React hydrates.
 // Reads king_theme from localStorage and applies data-theme + bg-color to
@@ -80,18 +84,19 @@ const themeBootScript = `
 })();
 `.trim();
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const showFarewell = SEASON_CLOSED && (await getGovernance()).phase !== "open";
   return (
     <html lang="ar" dir="rtl" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
       </head>
       <body suppressHydrationWarning className={`${inter.className} bg-slate-950 text-slate-50 min-h-screen selection:bg-amber-500/30 pb-safe pt-safe pl-safe pr-safe`}>
-        {SEASON_CLOSED ? (
+        {showFarewell ? (
           <SeasonFarewell />
         ) : (
           <>

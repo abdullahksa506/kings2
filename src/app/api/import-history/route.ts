@@ -1,3 +1,8 @@
+/*
+ * 🤖 نكتة الذكاء الاصطناعي:
+ * الباب كان مكتوب عليه "للعميد" بس مفتوح للكل!
+ * كلود قال: "اللوحة مو قفل يا جماعة 😂🚪"
+ */
 import { NextResponse } from 'next/server';
 import { adminDb } from '@/lib/firebase-admin';
 import * as admin from 'firebase-admin';
@@ -20,7 +25,7 @@ interface HistoricalWeekInput {
 
 export async function POST(req: Request) {
     try {
-        const auth = await authenticateServerRequest(req, { allowAdminKey: true });
+        const auth = await authenticateServerRequest(req, { allowAdminKey: true, allowedRoles: ["dean"] });
         if (!auth.ok) {
             return NextResponse.json({ error: auth.error }, { status: auth.status });
         }

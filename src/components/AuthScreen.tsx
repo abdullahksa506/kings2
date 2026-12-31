@@ -193,6 +193,7 @@ export default function AuthScreen() {
                         )}
                     </button>
                 </form>
+                <p className="mt-4 text-center text-xs text-slate-400">الموقع يسجّل الدخول والتعديلات، ويشوفها العميد ونائبه.</p>
 
                 <div className="mt-6 flex flex-col gap-3 text-center text-sm text-slate-500">
                     {!isForgotPassword && (

@@ -1,5 +1,11 @@
 "use client";
 
+/*
+ * 🤖 نكتة الذكاء الاصطناعي:
+ * لوحة العميد سألت كلود: "كم زر عندي؟"
+ * قال: "أكثر من طيارة... بس على الأقل صار فيها صندوق أسود 😂✈️📜"
+ */
+
 import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { services, WeekSession, Rating, VALID_NAMES } from "@/lib/services";
@@ -14,6 +20,7 @@ import RatingsBackupPanel from "./RatingsBackupPanel";
 import MaintenanceToggle from "./MaintenanceToggle";
 import RecusedPairsPanel from "./RecusedPairsPanel";
 import OpenRatingsPanel from "./OpenRatingsPanel";
+import AuditBoard from "./AuditBoard";
 import { canonRestaurant, deleteRestaurantLocation, listenToRestaurantLocations, RestaurantLocation } from "@/lib/mapServices";
 
 export default function DeanDashboard({ currentWeekId, pastWeekId }: { currentWeekId?: string, pastWeekId?: string }) {
@@ -167,6 +174,9 @@ export default function DeanDashboard({ currentWeekId, pastWeekId }: { currentWe
 
     return (
         <div className="mt-6 pt-6 border-t border-amber-900/50">
+            {/* 📜 مين سوّى وش: أول شي في اللوحة */}
+            <AuditBoard />
+
             {/* Cycle Organizer — fix cycles, week numbers, random flags, junk */}
             <CycleOrganizer />
 

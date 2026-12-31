@@ -17,7 +17,7 @@ const passwordNode=all(treeRpc,n=>ts.isFunctionDeclaration(n)&&n.name?.text==='r
 const passwordExports=exec(passwordNode.getText(treeRpc)+';exports.requirePassword=requirePassword;');
 function namedArrow(file,name){const t=parse(file);const n=all(t,n=>ts.isVariableDeclaration(n)&&n.name.getText(t)===name)[0];if(!n)throw Error(`${file}:${name} missing`);return n.initializer.getText(t);}
 function method(name,ctx){const n=all(treeServices,n=>ts.isMethodDeclaration(n)&&n.name.getText(treeServices)===name)[0];return exec(`exports.run=async function(${n.parameters.map(p=>p.getText(treeServices)).join(',')}) ${n.body.getText(treeServices)};`,{...helperExports,...ctx}).run;}
-function rpcCase(action,ctx){const n=all(treeRpc,n=>ts.isCaseClause(n)&&n.expression.text===action)[0];return exec(`exports.run=async()=>{${n.statements.map(s=>s.getText(treeRpc)).join('\n')}};`,{...passwordExports,createHash:require('node:crypto').createHash,NextResponse:{json:(result,options)=>({result,status:options?.status||200})},...ctx}).run;}
+function rpcCase(action,ctx){const n=all(treeRpc,n=>ts.isCaseClause(n)&&n.expression.text===action)[0];return exec(`exports.run=async()=>{${n.statements.map(s=>s.getText(treeRpc)).join('\n')}};`,{...passwordExports,revokeSessions:async()=>{},createSession:async()=>'s1_test',verifyPassword:async(a,b)=>a===b,governance:{phase:'open',deans:['خالد','طلال']},createHash:require('node:crypto').createHash,NextResponse:{json:(result,options)=>({result,status:options?.status||200})},...ctx}).run;}
 const timestamp=n=>({toMillis:()=>n});
 const week=(id,extra={})=>({id,status:'completed',king:names[0],cycleNumber:6,restaurant:'مطعم',createdAt:timestamp(100),...extra});
 function docs(rows){return {docs:rows.map(w=>({id:w.id,data:()=>w})),forEach(fn){this.docs.forEach(fn)}};}
@@ -42,9 +42,9 @@ async function check(name,fn){try{const details=await fn();output.push({name,sta
  await check('server_auth_rejects_no_credentials_and_wrong_role',async()=>{
   const userSnap={exists:true,data:()=>({password:'token',role:'user'})};
   const adminDb={collection:()=>({doc:()=>({get:async()=>userSnap})})};
-  const auth=exec(read('src/lib/serverRequestAuth.ts'),{require:()=>({adminDb}),process:{env:{}}}).authenticateServerRequest;
+  let phase='open';const auth=exec(read('src/lib/serverRequestAuth.ts'),{URL,require:()=>({adminDb,verifySession:async(n,t)=>t==='token',getGovernance:async()=>({phase,deans:['boss']}),writeAudit:async()=>{},deviceOf:()=>''}),process:{env:{}}}).authenticateServerRequest;
   let result=await auth(new Request('https://example.com'));assert.equal(result.status,401);
-  result=await auth(new Request('https://example.com',{headers:{'x-user-name':'member','x-user-token':'token'}}),{allowedRoles:['dean']});assert.equal(result.status,403);return {correct:true};
+  result=await auth(new Request('https://example.com',{headers:{'x-user-name':'member','x-user-token':'token'}}),{allowedRoles:['dean']});assert.equal(result.status,403);result=await auth(new Request('https://example.com',{headers:{'x-user-name':'boss','x-user-token':'token'}}),{allowedRoles:['dean']});assert.equal(result.ok,true);phase='closed';result=await auth(new Request('https://example.com',{headers:{'x-user-name':'member','x-user-token':'token'}}));assert.equal(result.status,403);return {correct:true};
  });
  await check('statistics_attendance_buckets_and_unrated_score_handling',async()=>{
   const rows=[week('a',{responded:[names[1]],absentees:[names[2]],day:'الخميس',createdAt:timestamp(Date.parse('2026-10-01T12:00:00Z'))}),week('b',{responded:[],absentees:[],day:'الخميس',createdAt:timestamp(Date.parse('2026-10-08T12:00:00Z'))})];

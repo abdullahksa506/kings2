@@ -36,7 +36,7 @@ export default function MaintenanceGate({ children }: { children: React.ReactNod
     // (شاشة الدخول لازم تظهر عشان يقدر يسجّل ويحدد حضوره).
     if (loading || !user) return <>{children}</>;
 
-    const isDean = user.name === "شوكا";
+    const isDean = user.role === "dean";
     if (maint.active && !(isDean && deanBypass)) {
         return <MaintenanceScreen state={maint} onDeanBypass={() => setDeanBypass(true)} />;
     }

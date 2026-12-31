@@ -6,6 +6,7 @@
 
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
+import { deviceOf, writeAudit } from "@/lib/audit.server";
 
 function isAdminRequest(request: Request): boolean {
     const requiredKey = process.env.ADMIN_API_KEY;
@@ -17,6 +18,7 @@ export async function POST(request: Request) {
     if (!isAdminRequest(request)) {
         return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
     }
+    await writeAudit({ actor: "مفتاح الإدارة", action: "adminKey", text: "مسح كل الأسابيع والتقييمات", outcome: "ok", device: deviceOf(request) });
 
     let body: any = {};
     try { body = await request.json(); } catch { /* empty body allowed */ }

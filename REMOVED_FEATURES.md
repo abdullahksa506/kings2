@@ -309,6 +309,20 @@ git checkout eafe4a3 -- src/app/manga src/app/api/manga
 
 صفحة ختام 2026 تظهر بدل كل صفحات الموقع. **ما انحذف شي**: البيانات والصفحات والـ API كما هي.
 
-- **لفتح الموقع:** غيّر `SEASON_CLOSED` إلى `false` في `src/lib/season.ts` وادفع.
+- **ينفتح لحاله** لما يستلم خالد وطلال المنصب (الحالة في Firestore: `governance/state`). لإلغاء الصفحة تماماً: `SEASON_CLOSED = false` في `src/lib/season.ts`.
 - **للحذف الكامل بعدها:** احذف `src/lib/season.ts` و`src/components/SeasonFarewell.tsx` و`src/components/SeasonFarewell.module.css`، والشرط في `src/app/layout.tsx`.
 - **زر الخبر لمرة وحدة:** `src/components/SeasonAnnounceButton.tsx` و`src/app/api/season/announce/route.ts`، وحالته في Firestore: `seasonState/farewell-2026`.
+
+---
+
+## 👑 تسليم المنصب، سجل الموقع، والجلسات (ديسمبر 2026)
+
+| الملف | الدور |
+|---|---|
+| `src/lib/governance.server.ts` | مين العميد الحين. المصدر الوحيد للصلاحية |
+| `src/app/api/season/handover/route.ts` و`src/components/SeasonControls.tsx` | التسليم والاستلام |
+| `src/lib/audit.server.ts` و`src/components/AuditBoard.tsx` | سجل الموقع (`auditLog`) |
+| `src/lib/ratingsAudit.server.ts` | يكشف تقييم تغيّر من برّا الموقع |
+| `src/lib/sessions.server.ts` و`src/lib/passwords.server.ts` | رموز دخول عشوائية (`sessions`) وكلمات مرور scrypt. **لا تنحذف**، الدخول يعتمد عليها |
+
+الاختبار الكامل على المحاكي: `tests/handover-e2e.cjs`.

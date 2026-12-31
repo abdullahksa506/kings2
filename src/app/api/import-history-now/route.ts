@@ -1,5 +1,10 @@
+/*
+ * 🤖 نكتة الذكاء الاصطناعي:
+ * كلود قال: "المفتاح الكبير صار يترك بصمة... حتى المفاتيح عندنا مراقبة 😂🗝️"
+ */
 import { NextResponse } from 'next/server';
 import { adminDb } from '@/lib/firebase-admin';
+import { deviceOf, writeAudit } from "@/lib/audit.server";
 import * as admin from 'firebase-admin';
 import historicalWeeks from "@/data/historicalWeeks.json";
 
@@ -13,6 +18,7 @@ export async function POST(request: Request) {
     if (!isAdminRequest(request)) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    await writeAudit({ actor: "مفتاح الإدارة", action: "adminKey", text: "أعاد استيراد الطلعات القديمة", outcome: "ok", device: deviceOf(request) });
 
     try {
         let added = 0;

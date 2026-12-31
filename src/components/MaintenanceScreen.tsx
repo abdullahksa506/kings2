@@ -32,7 +32,7 @@ export default function MaintenanceScreen({
     }, []);
 
     const me = user?.name || "";
-    const isDean = me === "شوكا";
+    const isDean = user?.role === "dean";
     const isKing = !!week?.king && week.king === me;
 
     const absentees: string[] = week?.absentees || [];

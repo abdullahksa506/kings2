@@ -8,7 +8,11 @@ import { NextResponse } from "next/server";
 import { createHash, randomInt } from "node:crypto";
 import { adminDb } from "@/lib/firebase-admin";
 import * as admin from 'firebase-admin';
-import { hashPassword } from "@/lib/hash";
+import { hashPassword, verifyPassword, needsUpgrade } from "@/lib/passwords.server";
+import { createSession, verifySession, revokeSessions } from "@/lib/sessions.server";
+import { getGovernance } from "@/lib/governance.server";
+import { describeAction, deviceOf, readAudit, shouldRecord, writeAudit } from "@/lib/audit.server";
+import { checkRatings } from "@/lib/ratingsAudit.server";
 import { sendPushNotification } from "@/lib/pushHelper";
 import { createNextWeek } from "@/lib/weekLifecycle.server";
 // 💾 نسخ احتياطية للتقييمات. للحذف الكامل: REMOVED_FEATURES.md
@@ -104,10 +108,11 @@ function asTrimmedString(value: unknown): string {
     return typeof value === "string" ? value.trim() : "";
 }
 
-function normalizeAuthProfile(name: string, data: any) {
+/** الدور من السيرفر (مين العميد الحين)، مو من الحقل القديم في وثيقة العضو. */
+function normalizeAuthProfile(name: string, data: any, isDean: boolean) {
     return {
         name,
-        role: data?.role,
+        role: isDean ? "dean" : "user",
         registered: Boolean(data?.registered),
         phoneNumber: typeof data?.phoneNumber === "string" ? data.phoneNumber : undefined,
         nickName: typeof data?.nickName === "string" ? data.nickName : undefined,
@@ -178,23 +183,30 @@ async function autoEndExpiredRestaurantVoting(weekRef: FirebaseFirestore.Documen
     });
 }
 
-/** يطابق التوكن مع كلمة المرور المخزنة (SHA-256 hex قد يختلف حرف كبير/صغير بين العميل والخادم) */
-function authPasswordMatches(dbPassword: unknown, clientToken: unknown): boolean {
-    if (typeof dbPassword !== "string" || typeof clientToken !== "string") return false;
-    if (dbPassword === clientToken) return true;
-    const isHex64 = (s: string) => s.length === 64 && /^[a-f0-9]+$/i.test(s);
-    if (isHex64(dbPassword) && isHex64(clientToken)) {
-        return dbPassword.toLowerCase() === clientToken.toLowerCase();
-    }
-    return false;
-}
-
 // Deterministic, path-safe doc id for the restaurantLocations collection.
 function restaurantSlug(name: string): string {
     return name.normalize("NFKC").replace(/[\/\.\#\$\[\]]/g, "_").trim().slice(0, 120) || "restaurant";
 }
 
+type RpcContext = { action?: string; actor?: string; note?: Awaited<ReturnType<typeof describeAction>> };
+
+/** يلف كل طلب بالسجل: وش صار، ومين، وهل انقبل أو انرفض. */
 export async function POST(request: Request) {
+    const ctx: RpcContext = {};
+    const response = await handleRpc(request, ctx);
+    if (ctx.action && ctx.note) {
+        const ok = response.status < 400;
+        const error = ok ? undefined : String((await response.clone().json().catch(() => ({})))?.error || "");
+        const actor = ctx.actor || "مجهول";
+        const outcome = ok ? "ok" : "denied";
+        if (shouldRecord(ctx.action, actor, outcome, error)) {
+            await writeAudit({ actor, action: ctx.action, text: ctx.note.text, weekId: ctx.note.weekId, outcome, error, device: deviceOf(request) });
+        }
+    }
+    return response;
+}
+
+async function handleRpc(request: Request, ctx: RpcContext) {
     try {
         const body = await request.json();
         const { action, payload, auth } = body;
@@ -224,9 +236,9 @@ export async function POST(request: Request) {
                 return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
             }
             authName = auth.name; // Set authName for all authenticated requests
-            const userRef = adminDb.collection("users").doc(auth.name);
+            const userRef = adminDb.collection("users").doc(String(auth.name));
             const userSnap = await userRef.get();
-            if (!userSnap.exists || !authPasswordMatches(userSnap.data()?.password, auth.token)) {
+            if (typeof auth.name !== "string" || !userSnap.exists || !(await verifySession(auth.name, auth.token))) {
                 return NextResponse.json({ error: "Unauthorized - Invalid Token" }, { status: 401 });
             }
             userDocData = userSnap.data();
@@ -235,7 +247,19 @@ export async function POST(request: Request) {
             enforceRateLimit(action, `user:${authName}`);
         }
 
-        const isAdmin = authName === "شوكا";
+        const governance = await getGovernance();
+        const verifiedName = publicActions.includes(action) ? undefined : (authName as string);
+        const isAdmin = !!verifiedName && governance.deans.includes(verifiedName);
+
+        ctx.action = action;
+        ctx.actor = verifiedName;
+        ctx.note = await describeAction(action, payload, verifiedName || "");
+
+        // الموقع مقفل: الواجهة مخفية، ونقفل السيرفر معها عشان ما أحد يعدّل من ورا الصفحة.
+        const allowedWhileClosed = [...publicActions, "validateSession", "getMyProfile", "changePassword"];
+        if (governance.phase !== "open" && !isAdmin && !allowedWhileClosed.includes(action)) {
+            return NextResponse.json({ error: "الموقع مقفل حالياً" }, { status: 403 });
+        }
 
         const normalizeNickName = (value: unknown, fallback: string): string => {
             if (typeof value !== "string") return fallback;
@@ -950,18 +974,13 @@ export async function POST(request: Request) {
                     throw new Error(`الحساب مقفل مؤقتاً — حاول بعد ${mins} دقيقة`);
                 }
 
-                const hashedInput = await hashPassword(payload.password);
-                let tokenToStore = "";
-
-                if (storedPassword === payload.password) {
-                    tokenToStore = hashedInput;
-                    await loginRef.update({ password: tokenToStore, loginFailedAttempts: 0, loginLockedUntil: null });
-                    loginData.password = tokenToStore;
-                } else if (authPasswordMatches(storedPassword, hashedInput)) {
-                    tokenToStore = storedPassword;
-                    if (loginData?.loginFailedAttempts || loginData?.loginLockedUntil) {
-                        await loginRef.update({ loginFailedAttempts: 0, loginLockedUntil: null });
-                    }
+                if (await verifyPassword(storedPassword, payload.password)) {
+                    await loginRef.update({
+                        loginFailedAttempts: 0,
+                        loginLockedUntil: null,
+                        ...(needsUpgrade(storedPassword) ? { password: await hashPassword(payload.password) } : {}),
+                    });
+                    ctx.actor = payload.name;
                 } else {
                     const fails = Number(loginData?.loginFailedAttempts || 0) + 1;
                     if (fails >= MAX_LOGIN_FAILS) {
@@ -974,8 +993,8 @@ export async function POST(request: Request) {
 
                 return NextResponse.json({
                     result: {
-                        profile: normalizeAuthProfile(payload.name, loginData),
-                        token: tokenToStore,
+                        profile: normalizeAuthProfile(payload.name, loginData, governance.deans.includes(payload.name)),
+                        token: await createSession(payload.name),
                     }
                 });
             }
@@ -984,14 +1003,14 @@ export async function POST(request: Request) {
                 if (!authName || !userDocData) throw new Error("Unauthorized");
                 return NextResponse.json({
                     result: {
-                        profile: normalizeAuthProfile(authName, userDocData),
-                        token: typeof userDocData.password === "string" ? userDocData.password : null,
+                        profile: normalizeAuthProfile(authName, userDocData, isAdmin),
+                        token: auth.token,
                     }
                 });
 
             case "getMyProfile":
                 if (!authName || !userDocData) throw new Error("Unauthorized");
-                return NextResponse.json({ result: normalizeAuthProfile(authName, userDocData) });
+                return NextResponse.json({ result: normalizeAuthProfile(authName, userDocData, isAdmin) });
 
             case "getRegisteredNamesCount":
                 const registeredUsersSnap = await adminDb
@@ -1024,7 +1043,7 @@ export async function POST(request: Request) {
                             id: d.id,
                             name: typeof data.name === "string" ? data.name : d.id,
                             registered: Boolean(data.registered),
-                            role: typeof data.role === "string" ? data.role : "user",
+                            role: governance.deans.includes(d.id) ? "dean" : "user",
                             phoneNumber: typeof data.phoneNumber === "string" ? data.phoneNumber : null,
                             nickName: typeof data.nickName === "string" ? data.nickName : d.id,
                             profileImage: typeof data.profileImage === "string" ? data.profileImage : null,
@@ -1177,6 +1196,7 @@ export async function POST(request: Request) {
                     return null;
                 });
                 if (resetError) throw new Error(resetError);
+                await revokeSessions(payload.userName);
                 return NextResponse.json({ result: true });
             }
 
@@ -1186,11 +1206,10 @@ export async function POST(request: Request) {
                 requirePassword(payload.currentPassword);
                 const cpRef = adminDb.collection("users").doc(payload.userName);
                 const cpSnap = await cpRef.get();
-                let validCp = false;
-                if ((cpSnap.data() as any).password === payload.currentPassword) validCp = true;
-                else if ((cpSnap.data() as any).password === await hashPassword(payload.currentPassword)) validCp = true;
+                const validCp = await verifyPassword((cpSnap.data() as any)?.password, payload.currentPassword);
                 if (!validCp) throw new Error("كلمة المرور الحالية خاطئة");
                 await cpRef.update({ password: await hashPassword(payload.newPassword) });
+                await revokeSessions(authName, auth.token);
                 return NextResponse.json({ result: true });
                 
             case "register":
@@ -1199,18 +1218,12 @@ export async function POST(request: Request) {
                 const regRef = adminDb.collection("users").doc(payload.name);
                 const regSnap = await regRef.get();
                 if (regSnap.exists) throw new Error("المستخدم مسجل مسبقاً");
-                const role = payload.name === "شوكا" ? "dean" : "user";
+                // حساب عميد انحذف ما يرجع بتسجيل جديد، وإلا ياخذ المنصب أول من يسجّل الاسم.
+                if (governance.deans.includes(payload.name)) throw new Error("هذا الحساب ما ينسجّل من هنا");
+                const role = "user";
                 const hp = await hashPassword(payload.password);
                 await regRef.set({ name: payload.name, password: hp, role, registered: true, nickName: payload.name, profileImage: null, showProfileImage: true });
-                return NextResponse.json({ result: { name: payload.name, role, registered: true, token: hp, nickName: payload.name, profileImage: null, showProfileImage: true } });
-
-            case "login_upgrade": // Upgrades plain text to hashed on login
-                if (authName !== payload.userName) throw new Error("Identity mismatch");
-                requirePassword(payload.password);
-                const updRef = adminDb.collection("users").doc(payload.userName);
-                const newHp = await hashPassword(payload.password);
-                await updRef.update({ password: newHp });
-                return NextResponse.json({ result: newHp });
+                return NextResponse.json({ result: { name: payload.name, role, registered: true, token: await createSession(payload.name), nickName: payload.name, profileImage: null, showProfileImage: true } });
 
             case "revokeDeanDevice":
                 if (!isAdmin) throw new Error("Dean only");
@@ -1246,7 +1259,7 @@ export async function POST(request: Request) {
                 return NextResponse.json({
                     result: {
                         name: authName,
-                        role: typeof userDocData.role === "string" ? userDocData.role : "member",
+                        role: isAdmin ? "dean" : "user",
                         registered: Boolean(userDocData.registered),
                         hasPushSubscription: typeof sub === "string" && sub.length > 0,
                         serverTimeMs: Date.now(),
@@ -1260,6 +1273,13 @@ export async function POST(request: Request) {
             case "getRatingsData": {
                 if (!authName) throw new Error("Unauthorized");
                 const snap = await adminDb.collection("ratings").get();
+                // ما دام التقييم مفتوح، العضو ما يشوف المتوسط ولا مين قيّم. قبل كان يقدر يراقب
+                // المجموع وهو يتغير ويطلّع رقم كل واحد بالضبط قبل ما ينقفل التقييم.
+                const openWeeks = new Set<string>();
+                if (!isAdmin) {
+                    const openSnap = await adminDb.collection("weeks").where("ratingEnabled", "==", true).get();
+                    openSnap.forEach((d) => { openWeeks.add(d.id); });
+                }
                 const weeks: Record<string, { sum: number; count: number; raters: string[] }> = {};
                 const byUser: Record<string, { sum: number; count: number }> = {};
                 const detail: { weekId: string; userName: string; score: number }[] = [];
@@ -1275,6 +1295,10 @@ export async function POST(request: Request) {
                     const score = Number(r.score);
                     const review = typeof r.reviewText === "string" ? r.reviewText.trim() : "";
                     if (!weekId || !Number.isFinite(score) || score < 1 || score > 5) return;
+                    if (openWeeks.has(weekId)) {
+                        if (who === authName) mine.push({ weekId, score, reviewText: review || undefined });
+                        return;
+                    }
 
                     if (review) {
                         reviews.push(
@@ -1298,6 +1322,13 @@ export async function POST(request: Request) {
                     if (isAdmin) detail.push({ weekId, userName: who, score });
                 });
 
+                if (!isAdmin) {
+                    // مقيّم أو اثنين: الاسم مع المتوسط يكشف الرقم، فنخفي الأسماء.
+                    Object.values(weeks).forEach((w) => { if (w.count < 3) w.raters = []; });
+                    // متوسط كل مقيّم مقرّب، عشان الفرق قبل القفل وبعده ما يكشف آخر تقييم.
+                    Object.values(byUser).forEach((u) => { u.sum = (Math.round((u.sum / u.count) * 10) / 10) * u.count; });
+                }
+
                 return NextResponse.json({
                     result: { weeks, byUser, mine, reviews, isDean: isAdmin, detail: isAdmin ? detail : undefined },
                 });
@@ -1320,6 +1351,17 @@ export async function POST(request: Request) {
             // ═══════════ 🔒 التقييمات المفتوحة ═══════════
             // لا شيء يُغلق التقييم تلقائياً، فتبقى أسابيع قديمة مفتوحة للأبد
             // ويُقيّمها الأعضاء بعد شهور. هذي أدوات العميد ليراها ويقفلها.
+            // 📜 سجل الموقع وفحص التقييمات: للعميد ونائبه
+            case "getAuditLog": {
+                if (!isAdmin) throw new Error("Dean only");
+                return NextResponse.json({ result: await readAudit(Number(payload?.before) || undefined) });
+            }
+
+            case "checkRatings": {
+                if (!isAdmin) throw new Error("Dean only");
+                return NextResponse.json({ result: await checkRatings() });
+            }
+
             case "listOpenRatings": {
                 if (!isAdmin) throw new Error("Dean only");
                 return NextResponse.json({ result: await listOpenRatingWeeks() });
@@ -1336,7 +1378,7 @@ export async function POST(request: Request) {
             // المخرَج أرقام مجمّعة فقط. 🗑️ للحذف: REMOVED_FEATURES.md
             case "getCorrectedLeaderboard": {
                 if (!authName) throw new Error("Unauthorized");
-                return NextResponse.json({ result: await computeCorrectedRanking() });
+                return NextResponse.json({ result: await computeCorrectedRanking(isAdmin) });
             }
 
             // إعلان/إلغاء زوج تنحٍّ (المادة 13) — العميد فقط
@@ -1366,7 +1408,7 @@ export async function POST(request: Request) {
                         active,
                         note: note || null,
                         startedAt: active ? Timestamp.now() : null,
-                        startedBy: active ? (authName || "شوكا") : null,
+                        startedBy: active ? (authName as string) : null,
                     },
                     updatedAt: Timestamp.now(),
                 }, { merge: true });
@@ -1378,7 +1420,7 @@ export async function POST(request: Request) {
             case "backupCreate": {
                 if (!isAdmin) throw new Error("Dean only");
                 const label = asTrimmedString(payload?.label) || "نسخة يدوية";
-                return NextResponse.json({ result: await createBackup(authName || "شوكا", label) });
+                return NextResponse.json({ result: await createBackup(authName as string, label) });
             }
 
             case "backupList": {
@@ -1390,7 +1432,7 @@ export async function POST(request: Request) {
                 if (!isAdmin) throw new Error("Dean only");
                 const id = asTrimmedString(payload?.backupId);
                 if (!id) throw new Error("Missing backupId");
-                return NextResponse.json({ result: await restoreBackup(id, authName || "شوكا") });
+                return NextResponse.json({ result: await restoreBackup(id, authName as string) });
             }
 
             case "backupDelete": {

@@ -8,7 +8,9 @@ import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebase-admin";
 import { authenticateServerRequest } from "@/lib/serverRequestAuth";
 import { sendPushNotification } from "@/lib/pushHelper";
-import { SEASON_CLOSED, SEASON_NEWS } from "@/lib/season";
+import { SEASON_NEWS } from "@/lib/season";
+import { getGovernance, OUTGOING_DEAN } from "@/lib/governance.server";
+import { deviceOf, writeAudit } from "@/lib/audit.server";
 
 export const dynamic = "force-dynamic";
 
@@ -16,10 +18,10 @@ const stateRef = () => adminDb.collection("seasonState").doc("farewell-2026");
 
 /** نفس قاعدة العميد في /api/rpc: الاسم بعد التحقق من الرمز. */
 async function requireDean(request: Request) {
-    const auth = await authenticateServerRequest(request);
+    const auth = await authenticateServerRequest(request, { allowClosed: true });
     if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
-    if (auth.user.name !== "شوكا") return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    if (!SEASON_CLOSED) return NextResponse.json({ error: "الموسم مفتوح" }, { status: 409 });
+    if (auth.user.name !== OUTGOING_DEAN) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if ((await getGovernance()).phase === "open") return NextResponse.json({ error: "الموسم مفتوح" }, { status: 409 });
     return null;
 }
 
@@ -53,6 +55,7 @@ export async function POST(request: Request) {
             return NextResponse.json({ sent: false, error: "ما وصل الإشعار لأي جهاز" }, { status: 502 });
         }
         // انرسل فعلاً: أي خطأ في التسجيل بعدها ما يلغي المرة الوحيدة
+        await writeAudit({ actor: OUTGOING_DEAN, action: "seasonNews", text: "أرسل خبر العميد الجديد للكل", outcome: "ok", device: deviceOf(request) });
         await stateRef().update({ sentCount: r.sentCount, failedCount: r.failedCount }).catch(() => {});
         return NextResponse.json({ sent: true, sentCount: r.sentCount, failedCount: r.failedCount });
     } catch {

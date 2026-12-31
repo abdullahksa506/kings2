@@ -71,7 +71,8 @@ function parsePairs(raw: unknown): string[][] {
     }
 }
 
-export async function computeCorrectedRanking(): Promise<CorrectedResult> {
+/** includeOpen=false: الأسابيع اللي تقييمها مفتوح ما تدخل، عشان الترتيب ما يكشف الأرقام بدري. */
+export async function computeCorrectedRanking(includeOpen = true): Promise<CorrectedResult> {
     const [weeksSnap, ratingsSnap, cfg] = await Promise.all([
         adminDb.collection("weeks").get(),
         adminDb.collection("ratings").get(),
@@ -102,7 +103,8 @@ export async function computeCorrectedRanking(): Promise<CorrectedResult> {
     const all: Wk[] = [];
     weeksSnap.forEach((d) => {
         const w = d.data() as { king?: string; isRandom?: boolean; status?: string;
-            cycleNumber?: number; historicalAverageRating?: number };
+            cycleNumber?: number; historicalAverageRating?: number; ratingEnabled?: boolean };
+        if (!includeOpen && w.ratingEnabled) return;
         if (w.status !== "completed" || w.isRandom || !w.king || !KING_NAMES.includes(w.king)) return;
         const cycle = Number(w.cycleNumber);
         if (!Number.isInteger(cycle) || cycle <= 0 || cycle >= 100) return;
