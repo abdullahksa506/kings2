@@ -12,7 +12,7 @@ import { deviceOf, writeAudit } from "@/lib/audit.server";
 import { hashPassword, verifyPassword } from "@/lib/passwords.server";
 import { revokeSessions } from "@/lib/sessions.server";
 import {
-    clearGovernanceCache, getGovernance, governanceRef, parseGovernance, INCOMING, INCOMING_NAMES, OUTGOING_DEAN,
+    clearGovernanceCache, getGovernance, governanceRef, parseGovernance, INCOMING, INCOMING_NAMES, MUST_ACCEPT, OUTGOING_DEAN,
 } from "@/lib/governance.server";
 
 export const dynamic = "force-dynamic";
@@ -64,7 +64,9 @@ export async function POST(request: Request) {
         for (const name of INCOMING_NAMES) {
             const sent = await sendPushNotification({
                 title: `👑 صرت ${INCOMING[name]}`,
-                body: "شوكا سلّمك المنصب. ادخل الموقع واضغط «استلام المسؤوليات» عشان يفتح للكل.",
+                body: name === MUST_ACCEPT
+                    ? "شوكا سلّمك المنصب. ادخل الموقع واضغط «استلام المسؤوليات» عشان يفتح للكل."
+                    : `شوكا سلّمك المنصب مع ${MUST_ACCEPT}. صلاحياتك تبدأ أول ما يستلم ${MUST_ACCEPT}.`,
                 tag: "season-handover",
                 url: "/",
             }, { userNames: [name] }).catch(() => ({ sentCount: 0 }));
@@ -92,7 +94,7 @@ export async function POST(request: Request) {
         const r = await move((g) => {
             if (g.phase !== "handover") return "ما فيه تسليم مفتوح";
             accepted = [...new Set([...g.accepted, me])];
-            phase = INCOMING_NAMES.every((n) => accepted.includes(n)) ? "open" : "handover";
+            phase = accepted.includes(MUST_ACCEPT) ? "open" : "handover";
             return { phase, accepted, ...(phase === "open" ? { openedAt: Date.now() } : {}) };
         });
         if (typeof r === "string") return fail(r, 409);

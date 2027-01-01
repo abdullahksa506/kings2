@@ -6,13 +6,15 @@
 
 import { adminDb } from "@/lib/firebase-admin";
 
-/** مراحل الموسم: مقفل، ثم عرض التسليم، ثم مفتوح بعد ما يستلم الاثنين. */
+/** مراحل الموسم: مقفل، ثم عرض التسليم، ثم مفتوح بعد ما يستلم العميد. */
 export type SeasonPhase = "closed" | "handover" | "open";
 export type Governance = { phase: SeasonPhase; deans: string[]; accepted: string[] };
 
 export const OUTGOING_DEAN = "شوكا";
 export const INCOMING: Record<string, string> = { "خالد": "العميد", "طلال": "نائب العميد" };
 export const INCOMING_NAMES = Object.keys(INCOMING);
+/** استلامه لحاله يفتح الموقع. النائب ياخذ صلاحياته معه بدون ما يستلم. */
+export const MUST_ACCEPT = "خالد";
 
 const START: Governance = { phase: "closed", deans: [OUTGOING_DEAN], accepted: [] };
 const TTL_MS = 5000;
@@ -23,11 +25,13 @@ export const governanceRef = () => adminDb.collection("governance").doc("state")
 
 export function parseGovernance(data: unknown): Governance {
     const d = (data || {}) as { phase?: unknown; accepted?: unknown };
-    const phase: SeasonPhase = d.phase === "handover" || d.phase === "open" ? d.phase : "closed";
     const accepted = Array.isArray(d.accepted)
         ? d.accepted.filter((n): n is string => typeof n === "string" && n in INCOMING)
         : [];
-    // الصلاحية تنتقل مرة وحدة لما يكتمل الاستلام، مو قبل.
+    const phase: SeasonPhase =
+        d.phase === "open" || (d.phase === "handover" && accepted.includes(MUST_ACCEPT)) ? "open"
+            : d.phase === "handover" ? "handover" : "closed";
+    // الصلاحية تنتقل للاثنين مرة وحدة لحظة استلام العميد، مو قبل.
     return { phase, deans: phase === "open" ? INCOMING_NAMES : [OUTGOING_DEAN], accepted };
 }
 

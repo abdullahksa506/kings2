@@ -309,7 +309,7 @@ git checkout eafe4a3 -- src/app/manga src/app/api/manga
 
 صفحة ختام 2026 تظهر بدل كل صفحات الموقع. **ما انحذف شي**: البيانات والصفحات والـ API كما هي.
 
-- **ينفتح لحاله** لما يستلم خالد وطلال المنصب (الحالة في Firestore: `governance/state`). لإلغاء الصفحة تماماً: `SEASON_CLOSED = false` في `src/lib/season.ts`.
+- **ينفتح لحاله** لما يستلم خالد المنصب (الحالة في Firestore: `governance/state`). لإلغاء الصفحة تماماً: `SEASON_CLOSED = false` في `src/lib/season.ts`.
 - **للحذف الكامل بعدها:** احذف `src/lib/season.ts` و`src/components/SeasonFarewell.tsx` و`src/components/SeasonFarewell.module.css`، والشرط في `src/app/layout.tsx`.
 - **زر الخبر لمرة وحدة:** `src/components/SeasonAnnounceButton.tsx` و`src/app/api/season/announce/route.ts`، وحالته في Firestore: `seasonState/farewell-2026`.
 

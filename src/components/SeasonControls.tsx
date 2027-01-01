@@ -15,6 +15,7 @@ type Check = { total: number; imported: number; flags: { who: string; outing: st
 
 const OUTGOING = "شوكا";
 const INCOMING: Record<string, string> = { "خالد": "العميد", "طلال": "نائب العميد" };
+const MUST_ACCEPT = "خالد"; // استلامه لحاله يفتح الموقع
 const INSIDERS = [OUTGOING, ...Object.keys(INCOMING)];
 
 function stored() {
@@ -59,7 +60,7 @@ export default function SeasonControls() {
         } catch { /* الصفحة تكمل عادي بدون الأدوات */ }
     }, []);
 
-    // يتابع الحالة عشان الصفحة تنفتح لحالها أول ما يستلم الاثنين.
+    // يتابع الحالة عشان الصفحة تنفتح لحالها أول ما يستلم خالد.
     useEffect(() => {
         const first = setTimeout(refresh, 0);
         const timer = setInterval(() => { if (document.visibilityState === "visible") refresh(); }, 20000);
@@ -145,13 +146,13 @@ function Outgoing({ phase, accepted, onChange }: { phase: Status["phase"]; accep
                 {phase === "closed" ? (
                     <>
                         <h3>تسليم المنصب</h3>
-                        <p>يجي خالد وطلال إشعار. لما يستلم الاثنين ينفتح الموقع للكل، وتنتقل لهم كل الصلاحيات، وترجع أنت عضو عادي.</p>
+                        <p>يجي خالد وطلال إشعار. لما يستلم خالد ينفتح الموقع للكل، وتنتقل الصلاحيات له ولطلال، وترجع أنت عضو عادي.</p>
                         <button type="button" disabled={busy} onClick={() => send("offer")}>{busy ? "لحظة..." : "سلّم المنصب لخالد وطلال"}</button>
                     </>
                 ) : (
                     <>
                         <h3>بانتظار الاستلام</h3>
-                        <ul>{Object.keys(INCOMING).map((n) => <li key={n}>{n}: {accepted.includes(n) ? "استلم" : "ما استلم بعد"}</li>)}</ul>
+                        <ul>{Object.keys(INCOMING).map((n) => <li key={n}>{n}: {accepted.includes(n) ? "استلم" : n === MUST_ACCEPT ? "ما استلم بعد، والموقع ينتظره" : "مو لازم يستلم، صلاحياته تجي مع خالد"}</li>)}</ul>
                         <button type="button" disabled={busy} onClick={() => send("cancel")}>{busy ? "لحظة..." : "تراجع عن التسليم"}</button>
                     </>
                 )}
@@ -167,10 +168,9 @@ function Accept({ me, accepted, onChange }: { me: string; accepted: string[]; on
     const [password, setPassword] = useState("");
     const [busy, setBusy] = useState(false);
     const [note, setNote] = useState("");
-    const other = Object.keys(INCOMING).find((n) => n !== me)!;
 
     if (accepted.includes(me)) {
-        return <div className={s.panel}><h3>استلمت منصب {INCOMING[me]}</h3><p role="status">باقي {other} يستلم، وينفتح الموقع لحاله.</p></div>;
+        return <div className={s.panel}><h3>استلمت منصب {INCOMING[me]}</h3><p role="status">باقي {MUST_ACCEPT} يستلم، وينفتح الموقع لحاله.</p></div>;
     }
 
     const submit = async (e: React.FormEvent) => {

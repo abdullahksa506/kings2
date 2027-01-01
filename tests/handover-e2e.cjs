@@ -79,13 +79,21 @@ const ok = (label) => console.log("ok  " + label);
     assert.equal((await route("/api/season/handover", { op: "accept", newPassword: "short" }, "خالد")).status, 400);
     assert.equal((await route("/api/season/handover", { op: "accept", newPassword: "old-خالد" }, "خالد")).status, 400);
     const other = (await rpc("login", { name: "خالد", password: "old-خالد" })).result.token;
-    assert.deepEqual((await route("/api/season/handover", { op: "accept", newPassword: "new-khalid" }, "خالد")).accepted, ["خالد"]);
-    assert.equal((await rpc("validateSession", {}, "خالد", other)).status, 401);
-    assert.equal((await rpc("validateSession", {}, "خالد")).result.profile.role, "user");
+    // طلال لحاله ما يفتح الموقع ولا ياخذ صلاحية
+    const early = await route("/api/season/handover", { op: "accept", newPassword: "new-talal1" }, "طلال");
+    assert.equal(early.phase, "handover");
+    assert.equal((await rpc("validateSession", {}, "طلال")).result.profile.role, "user");
     assert.equal(await page(), true);
-    const last = await route("/api/season/handover", { op: "accept", newPassword: "new-talal1" }, "طلال");
+    // ولو ما استلم طلال أبداً، خالد لحاله يكفي
+    await db.collection("governance").doc("state").set({ phase: "handover", accepted: [] });
+    const last = await route("/api/season/handover", { op: "accept", newPassword: "new-khalid" }, "خالد");
     assert.equal(last.phase, "open");
-    ok("خالد لحاله ما يفتح الموقع، ومع طلال ينفتح");
+    assert.deepEqual(last.accepted, ["خالد"]);
+    assert.equal((await rpc("validateSession", {}, "خالد", other)).status, 401);
+    // خالد استلم قبل ما يتغير الشرط: حالته المحفوظة تنفتح لحالها
+    await db.collection("governance").doc("state").set({ phase: "handover", accepted: ["خالد"] });
+    assert.equal((await route("/api/season/handover")).phase, "open");
+    ok("استلام خالد لحاله يفتح الموقع، وطلال لحاله ما يفتحه");
 
     // بعد الفتح
     assert.equal(await page(), false);

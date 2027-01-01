@@ -9,7 +9,7 @@ import "./royal-mobile.css";
 import { AuthProvider } from "@/context/AuthContext";
 // 🔧 بوابة الصيانة — تغطي كل الروابط. للحذف: REMOVED_FEATURES.md
 import MaintenanceGate from "@/components/MaintenanceGate";
-// 🏁 صفحة ختام الموسم: تختفي لما يستلم خالد وطلال المنصب (governance/state)
+// 🏁 صفحة ختام الموسم: تختفي لما يستلم خالد المنصب (governance/state)
 import SeasonFarewell from "@/components/SeasonFarewell";
 import { SEASON_CLOSED } from "@/lib/season";
 import { getGovernance } from "@/lib/governance.server";
