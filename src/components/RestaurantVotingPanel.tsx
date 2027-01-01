@@ -1,5 +1,11 @@
 "use client";
 
+/*
+ * 🤖 نكتة الذكاء الاصطناعي:
+ * كلود رشّح ثلاث مطاعم وصوّت لنفسه
+ * قالوا: "أنت ما تاكل!" قال: "بس أحب الديموقراطية 😂🗳️"
+ */
+
 import { useState, useEffect, useMemo } from "react";
 import { services, WeekSession } from "@/lib/services";
 import { MapPin, Vote, Crown, Timer, CheckCircle, XCircle, Shuffle } from "lucide-react";
@@ -191,8 +197,8 @@ export default function RestaurantVotingPanel({
                             <Vote className="w-6 h-6 text-purple-400" />
                         </div>
                         <div>
-                            <p className="text-sm font-semibold text-purple-300">التصوييت الديموقراطي؟؟ 🗳️✨ أحس 🤷</p>
-                            <p className="text-xs text-slate-400">والله شوف اخترر المطعم لو تبي يعني 🍔💥</p>
+                            <p className="text-sm font-semibold text-purple-300">التصويت الديموقراطي</p>
+                            <p className="text-xs text-slate-400">اختر المطعم اللي تبيه</p>
                         </div>
                     </div>
                     {timeRemaining && (
@@ -265,7 +271,7 @@ export default function RestaurantVotingPanel({
                             disabled={saving}
                             className="px-4 py-2 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/25 text-sm font-semibold transition-colors disabled:opacity-50"
                         >
-                            انهااء التصويت؟؟ 🏁 يعني لو تبي ✨
+                            إنهاء التصويت
                         </button>
                         <button
                             onClick={handleCancelVoting}

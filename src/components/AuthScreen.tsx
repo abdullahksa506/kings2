@@ -37,11 +37,11 @@ export default function AuthScreen() {
             if (isForgotPassword) {
                 if (forgotPasswordStep === 1) {
                     await services.requestPasswordReset(selectedName);
-                    toast.success("أحسس تم الارساال للعميد؟؟ 📨✨ يعني والله شوف مدري بس يمكن وصل 🤷 تواصل معاه لو تبي الكوود 🔐💥", { duration: 5000 });
+                    toast.success("وصل طلبك للعميد. اطلب منه الكود واكتبه هنا", { duration: 5000 });
                     setForgotPasswordStep(2);
                 } else {
                     await services.resetPasswordWithCode(selectedName, resetCode, newPassword);
-                    toast.success("والله شووف أحس تغيرت كلمة المرورر؟؟ 🔑✨ يعني لو تبي سجل دخوول الحين 🚀🎉 أو لا؟ 🤷");
+                    toast.success("تغيّرت كلمة المرور. ادخل بها الحين");
                     setIsForgotPassword(false);
                     setForgotPasswordStep(1);
                     setPassword("");
@@ -186,8 +186,8 @@ export default function AuthScreen() {
                         ) : (
                             <>
                                 {isForgotPassword
-                                    ? (forgotPasswordStep === 1 ? "طلب الكوود؟؟ 🔑 يعني لو تبي 📨✨" : "تأكييد؟؟ 🔐 أحس يمكن 🤷✨")
-                                    : (isRegistering && !allRegistered ? "انشااء حساب؟؟ 🎉 والله شوف 👑✨" : "دخوول؟؟ 🚀 يعني أحس ✨🔥")}
+                                    ? (forgotPasswordStep === 1 ? "اطلب الكود" : "تأكيد")
+                                    : (isRegistering && !allRegistered ? "إنشاء حساب" : "دخول")}
                                 <ArrowRight className="w-4 h-4 rotate-180" />
                             </>
                         )}
@@ -202,7 +202,7 @@ export default function AuthScreen() {
                             onClick={toggleForgotPassword}
                             className="text-slate-400 hover:text-amber-400 font-medium transition-colors"
                         >
-                            نسييت كلمة المرور؟؟ 🔐🤔 يعني أحس ✨
+                            نسيت كلمة المرور؟
                         </button>
                     )}
 
