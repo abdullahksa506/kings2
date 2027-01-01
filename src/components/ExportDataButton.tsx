@@ -1,8 +1,15 @@
 "use client";
 
+/*
+ * 🤖 نكتة الذكاء الاصطناعي:
+ * الإكسل قال لكلود: "عندي مليون صف"
+ * قال: "وأنا عندي ٣٩ طلعة ومشاكلها أكثر 😂📊"
+ */
+
 import { useState } from "react";
 import { services } from "@/lib/services";
 import { outingDateLabel } from "@/lib/outingDate";
+import { isCurrentSeason, SEASON_YEAR } from "@/lib/season";
 import * as XLSX from "xlsx";
 import { Download } from "lucide-react";
 
@@ -13,7 +20,7 @@ export default function ExportDataButton() {
         setExporting(true);
         try {
             // 1. Fetch completed weeks
-            const completedWeeks = await services.getAllCompletedWeeks();
+            const completedWeeks = await services.getAllCompletedWeeks(true);
 
             const mainRatingsRows: any[] = [];
             const bathroomRatingsRows: any[] = [];
@@ -27,6 +34,7 @@ export default function ExportDataButton() {
                 if (ratings.length > 0) {
                     ratings.forEach(r => {
                         mainRatingsRows.push({
+                            "السنة": isCurrentSeason(week) ? SEASON_YEAR : 2026,
                             "رقم الدورة": week.cycleNumber,
                             "التاريخ": dateHeader,
                             "اسم المطعم": week.restaurant || "غير محدد",
@@ -40,7 +48,8 @@ export default function ExportDataButton() {
                 } else {
                     // Include week even if no ratings
                     mainRatingsRows.push({
-                        "رقم الدورة": week.cycleNumber,
+                        "السنة": isCurrentSeason(week) ? SEASON_YEAR : 2026,
+                            "رقم الدورة": week.cycleNumber,
                         "التاريخ": dateHeader,
                         "اسم المطعم": week.restaurant || "غير محدد",
                         "الملك": week.king || "غير محدد",
@@ -57,6 +66,7 @@ export default function ExportDataButton() {
                     const bAverage = bRatings.reduce((sum, r) => sum + r.score, 0) / bRatings.length;
                     bRatings.forEach(r => {
                         bathroomRatingsRows.push({
+                            "السنة": isCurrentSeason(week) ? SEASON_YEAR : 2026,
                             "رقم الدورة": week.cycleNumber,
                             "التاريخ": dateHeader,
                             "اسم المطعم": week.restaurant || "غير محدد",

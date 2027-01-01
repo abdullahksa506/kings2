@@ -19,6 +19,7 @@
  */
 
 import { adminDb } from "@/lib/firebase-admin";
+import { isCurrentSeason } from "@/lib/season";
 
 export type OpenRatingWeek = {
     id: string;
@@ -57,6 +58,7 @@ export async function listOpenRatingWeeks(): Promise<OpenRatingWeek[]> {
             cycleNumber?: number; weekNumber?: number;
             absentees?: string[]; responded?: string[]; ratingEnabledAt?: { toMillis?: () => number };
         };
+        if (!isCurrentSeason(d.data())) return;
         if (!w.restaurant) return;                       // أسابيع بلا مطعم لا تُقيَّم أصلاً
         const openedAt = w.ratingEnabledAt?.toMillis?.() ?? null;
         const rated = counts.get(d.id) ?? new Set<string>();

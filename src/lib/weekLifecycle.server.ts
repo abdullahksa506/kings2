@@ -9,6 +9,7 @@
 
 import { adminDb } from "@/lib/firebase-admin";
 import * as admin from "firebase-admin";
+import { cycleFromConfig, isCurrentSeason, SEASON_YEAR } from "@/lib/season";
 
 const Timestamp = admin.firestore.Timestamp;
 
@@ -40,8 +41,7 @@ export function nextKingFor(currentWeek: { king?: string | null; isRandom?: bool
  */
 export async function createNextWeek(kingName: string | null, isRandom: boolean): Promise<any> {
     const cfgSnap = await adminDb.collection("appConfig").doc("main").get();
-    let configuredCycle = Number(cfgSnap.exists ? (cfgSnap.data() as { currentCycle?: number } | undefined)?.currentCycle : undefined);
-    if (!Number.isInteger(configuredCycle) || configuredCycle <= 0) configuredCycle = 1;
+    const configuredCycle = cycleFromConfig(cfgSnap.exists ? cfgSnap.data() : null);
 
     const allWeeksSnap = await adminDb.collection("weeks").get();
     // أعلى رقم أسبوع داخل كل دورة على حِدة. كان قبل رقم واحد عالمي، فالدورة
@@ -52,6 +52,7 @@ export async function createNextWeek(kingName: string | null, isRandom: boolean)
     let newestCompleted: { ref: FirebaseFirestore.DocumentReference; isRandom: boolean; ms: number } | null = null;
     allWeeksSnap.forEach((d) => {
         const w = d.data() as { weekNumber?: number; cycleNumber?: number; status?: string; isRandom?: boolean; createdAt?: FirebaseFirestore.Timestamp };
+        if (!isCurrentSeason(w)) return; // سنة محفوظة: ما ترقّم ولا تتعدل
         const wn = Number(w?.weekNumber ?? 0);
         const cyc = Number(w?.cycleNumber ?? 0);
         // 900+ = أسابيع خردة/مستوردة، ما تدخل في الترقيم.
@@ -72,7 +73,7 @@ export async function createNextWeek(kingName: string | null, isRandom: boolean)
     if (newestCompleted && (newestCompleted as { isRandom: boolean }).isRandom && !isRandom) {
         cycleNumber = configuredCycle + 1;
         await adminDb.collection("appConfig").doc("main").set(
-            { currentCycle: cycleNumber, updatedAt: Timestamp.now() },
+            { currentCycle: cycleNumber, cycleSeason: SEASON_YEAR, updatedAt: Timestamp.now() },
             { merge: true },
         );
     }

@@ -12,6 +12,8 @@ import {
     onSnapshot
 } from "firebase/firestore";
 import { outingDateLabel } from "./outingDate";
+import { cycleFromConfig, isCurrentSeason } from "./season";
+import type { Constitution } from "./constitution";
 import type { SaturdayState } from "./saturday";
 
 // Security verification helper
@@ -252,7 +254,8 @@ export async function invokeRpc(action: string, payload: any = {}) {
  * Firestore composite index is required. Falls back to weekNumber when a
  * createdAt timestamp is missing (e.g. legacy/junk docs).
  */
-function pickNewestPendingWeek(weeks: WeekSession[]): WeekSession | null {
+function pickNewestPendingWeek(allWeeks: WeekSession[]): WeekSession | null {
+    const weeks = allWeeks.filter(isCurrentSeason);
     if (weeks.length === 0) return null;
     const ms = (w: WeekSession): number => {
         const t = w.createdAt?.toMillis?.();
@@ -394,6 +397,18 @@ export const services = {
     async getCorrectedLeaderboard(): Promise<CorrectedResult> {
         return invokeRpc("getCorrectedLeaderboard") as Promise<CorrectedResult>;
     },
+    // 📜 الدستور: الكل يقراه، والعميد ونائبه يعدلونه
+    async getConstitution(): Promise<Constitution | null> {
+        const snap = await getDoc(doc(db, "appConfig", "constitution"));
+        return snap.exists() ? (snap.data() as Constitution) : null;
+    },
+    async saveConstitution(next: Pick<Constitution, "title" | "articles" | "rev">): Promise<{ rev: number }> {
+        return invokeRpc("setConstitution", next) as Promise<{ rev: number }>;
+    },
+    async getConstitutionHistory(): Promise<Constitution[]> {
+        return invokeRpc("getConstitutionHistory") as Promise<Constitution[]>;
+    },
+
     async setRecusedPairs(pairs: string[][]) {
         return invokeRpc("setRecusedPairs", { pairs });
     },
@@ -429,15 +444,13 @@ export const services = {
     // ── Current cycle config (auto-assigns every new outing to this cycle) ──
     listenToCurrentCycle(cb: (cycle: number) => void) {
         return onSnapshot(doc(db, "appConfig", "main"), (snap) => {
-            const c = snap.exists() ? Number((snap.data() as { currentCycle?: number })?.currentCycle) : NaN;
-            cb(Number.isInteger(c) && c > 0 ? c : 1);
+            cb(cycleFromConfig(snap.exists() ? snap.data() : null));
         });
     },
 
     async getCurrentCycle(): Promise<number> {
         const snap = await getDoc(doc(db, "appConfig", "main"));
-        const c = snap.exists() ? Number((snap.data() as { currentCycle?: number })?.currentCycle) : NaN;
-        return Number.isInteger(c) && c > 0 ? c : 1;
+        return cycleFromConfig(snap.exists() ? snap.data() : null);
     },
 
     // Sets the active cycle. applyToCurrentWeek retags the pending week too.
@@ -660,10 +673,10 @@ export const services = {
         );
         const snap = await getDocs(q);
         if (!snap.empty) {
-            const weeks = snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as WeekSession));
+            const weeks = snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as WeekSession)).filter(isCurrentSeason);
             // Sort client-side to avoid needing a composite index in Firestore for just this query
             weeks.sort((a, b) => b.createdAt.toMillis() - a.createdAt.toMillis());
-            return weeks[0];
+            return weeks[0] ?? null;
         }
         return null;
     },
@@ -678,7 +691,7 @@ export const services = {
         const weeks = weeksSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as WeekSession));
 
         // Unified rule: only real competitive outings (no historical, random, or junk).
-        const activeWeeks = weeks.filter(isCompetitiveWeek);
+        const activeWeeks = weeks.filter(w => isCurrentSeason(w) && isCompetitiveWeek(w));
 
         // One grouped ratings read instead of one query per week (was N+1).
         const grouped = await this.getRatingsGroupedByWeek();
@@ -698,13 +711,13 @@ export const services = {
     // Fetch completed weeks WITH their ratings, once. Callers that don't need the
     // raw ratings just ignore that field — this avoids the old double-fetch where
     // getRatingsExplorerData re-queried ratings for every week a second time.
-    async getCompletedWeeksWithRatings(): Promise<{ week: WeekSession, averageScore: number, ratings: Rating[] }[]> {
+    async getCompletedWeeksWithRatings(allSeasons = false): Promise<{ week: WeekSession, averageScore: number, ratings: Rating[] }[]> {
         const q = query(
             collection(db, "weeks"),
             where("status", "==", "completed")
         );
         const snap = await getDocs(q);
-        const weeks = snap.docs.map(d => ({ id: d.id, ...d.data() } as WeekSession));
+        const weeks = snap.docs.map(d => ({ id: d.id, ...d.data() } as WeekSession)).filter(w => allSeasons || isCurrentSeason(w));
 
         // One grouped ratings read instead of one query per week (was N+1).
         const grouped = await this.getRatingsGroupedByWeek();
@@ -722,8 +735,9 @@ export const services = {
         return results.sort((a, b) => a.week.createdAt.toMillis() - b.week.createdAt.toMillis());
     },
 
-    async getAllCompletedWeeks(): Promise<{ week: WeekSession, averageScore: number }[]> {
-        const full = await this.getCompletedWeeksWithRatings();
+    /** allSeasons للتصدير فقط: يطلّع 2026 المحفوظة مع السنة الحالية. */
+    async getAllCompletedWeeks(allSeasons = false): Promise<{ week: WeekSession, averageScore: number }[]> {
+        const full = await this.getCompletedWeeksWithRatings(allSeasons);
         return full.map(({ week, averageScore }) => ({ week, averageScore }));
     },
 
@@ -740,7 +754,8 @@ export const services = {
 
         // Ratings are secret: you only ever get YOUR OWN scores here (the dean has
         // the full picture via the dean panel). Profiles are self-only in the UI.
-        const allRatings: Rating[] = (ratingsData.mine || []).map(
+        const seasonIds = new Set(allWeeksWithAvg.map(w => w.week.id));
+        const allRatings: Rating[] = (ratingsData.mine || []).filter(m => seasonIds.has(m.weekId)).map(
             (m, i) => ({ id: `mine_${i}`, weekId: m.weekId, userName: memberName, score: m.score } as Rating),
         );
         // Only competitive outings count toward a member's attendance/participation
@@ -878,7 +893,7 @@ export const services = {
     // Fetch ALL weeks (any status) for the organizer — raw, unfiltered.
     async getAllWeeksRaw(): Promise<WeekSession[]> {
         const snap = await getDocs(collection(db, "weeks"));
-        const weeks = snap.docs.map(d => ({ id: d.id, ...d.data() } as WeekSession));
+        const weeks = snap.docs.map(d => ({ id: d.id, ...d.data() } as WeekSession)).filter(isCurrentSeason);
         return weeks.sort((a, b) => {
             const am = a.createdAt?.toMillis?.() ?? 0;
             const bm = b.createdAt?.toMillis?.() ?? 0;
@@ -1040,7 +1055,7 @@ export const services = {
     async getStatistics() {
         // 1. Get all weeks
         const weeksSnap = await getDocs(collection(db, "weeks"));
-        const allWeeks = weeksSnap.docs.map(d => ({ id: d.id, ...d.data() } as WeekSession));
+        const allWeeks = weeksSnap.docs.map(d => ({ id: d.id, ...d.data() } as WeekSession)).filter(isCurrentSeason);
         // Real outings for attendance/participation/totals — INCLUDES historical
         // imports (real past outings) and large-numbered weeks (real). Only random
         // filler + junk-cycle weeks are excluded. (Rating-specific stats below still

@@ -2438,6 +2438,7 @@ export default function Dashboard() {
                 critical path. */}
             {isConstitutionOpen && (
                 <ConstitutionModal
+                    canEdit={user?.role === "dean"}
                     isOpen={isConstitutionOpen}
                     onClose={() => setIsConstitutionOpen(false)}
                 />

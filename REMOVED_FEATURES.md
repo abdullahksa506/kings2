@@ -326,3 +326,10 @@ git checkout eafe4a3 -- src/app/manga src/app/api/manga
 | `src/lib/sessions.server.ts` و`src/lib/passwords.server.ts` | رموز دخول عشوائية (`sessions`) وكلمات مرور scrypt. **لا تنحذف**، الدخول يعتمد عليها |
 
 الاختبار الكامل على المحاكي: `tests/handover-e2e.cjs`.
+
+---
+
+## 📅 سنة 2027 ومحرر الدستور (يناير 2027)
+
+- **السنة:** `SEASON_YEAR` في `src/lib/season.ts`. كل أسبوع سنته من تاريخه، والموقع يعرض السنة الحالية بس. 2026 محفوظة ومقفلة وما انحذف منها شي. إرجاعها للعرض = `SEASON_YEAR = 2026`. سنة 2028 = غيّر الرقم.
+- **الدستور:** `src/lib/constitution.ts` و`src/components/ConstitutionModal.tsx`. المحفوظ في `appConfig/constitution`، والنسخ القديمة في `constitutionHistory`، والنص الأصلي في `src/components/ConstitutionOriginal.tsx`.

@@ -43,6 +43,13 @@ const ok = (label) => console.log("ok  " + label);
 
     await wait(5500); // السيرفر يحفظ حالة الموسم ٥ ثواني
 
+    // سنة 2026 محفوظة: أسبوع مفتوح تقييمه، وأسبوع جاري، ودورة 7
+    const OLD = TS.fromMillis(Date.parse("2026-12-26T10:00:00Z"));
+    await db.collection("weeks").doc("old1").set({ king: "حكير", restaurant: "ميازو", status: "completed", cycleNumber: 7, weekNumber: 9, ratingEnabled: true, absentees: [], responded: NAMES, createdAt: OLD });
+    await db.collection("weeks").doc("old2").set({ king: null, isRandom: true, restaurant: null, status: "pending", cycleNumber: 7, weekNumber: 10, ratingEnabled: false, absentees: [], responded: [], createdAt: OLD });
+    await db.collection("ratings").doc("old1_هشام").set({ weekId: "old1", userName: "هشام", score: 1, createdAt: TS.now() });
+    await db.collection("appConfig").doc("main").set({ currentCycle: 7 });
+
     // الثغرة القديمة: بصمة كلمة المرور كانت تكفي للدخول
     assert.equal((await rpc("getRatingsData", {}, "شوكا", sha("old-شوكا"))).status, 401);
     assert.equal((await rpc("login", { name: "شوكا", password: sha("old-شوكا") })).status, 500);
@@ -104,6 +111,32 @@ const ok = (label) => console.log("ok  " + label);
     assert.equal((await rpc("getRatingsData", {}, "خالد")).result.detail.filter((d) => d.weekId === "w2").length, 2);
     ok("هشام ما يشوف تقييمات أسبوع مفتوح، والعميد يشوفها");
 
+    // سنة جديدة من الصفر، و2026 ما تتعدل
+    const ranks = (await rpc("getCorrectedLeaderboard", {}, "خالد")).result.rows;
+    assert.ok(!ranks.some((r) => r.king === "حكير"));
+    assert.equal((await rpc("submitRating", { weekId: "old1", score: 5 }, "نواف", (await rpc("login", { name: "نواف", password: "old-نواف" })).result.token)).status, 409);
+    assert.equal((await rpc("updateWeekMeta", { weekId: "old1", updates: { king: "نواف" } }, "خالد")).status, 409);
+    assert.equal((await rpc("deleteWeekById", { weekId: "old1" }, "خالد")).status, 409);
+    assert.deepEqual((await rpc("listOpenRatings", {}, "خالد")).result.map((w) => w.id), ["w2"]);
+    const before = (await db.collection("weeks").doc("old2").get()).data();
+    const fresh = (await rpc("startNewWeek", { kingName: "خالد", isRandom: false }, "خالد")).result;
+    assert.equal(fresh.cycleNumber, 1);
+    assert.equal(fresh.weekNumber, 1);
+    assert.deepEqual((await db.collection("weeks").doc("old2").get()).data(), before);
+    assert.equal((await db.collection("ratings").doc("old1_هشام").get()).data().score, 1);
+    ok("2027 تبدأ من الدورة 1 أسبوع 1، و2026 محفوظة ومقفلة");
+
+    // الدستور
+    const law = { title: "دستور 2027", articles: [{ title: "المادة (1)", body: "العميد: خالد\nوالنائب طلال" }], rev: 0 };
+    assert.equal((await rpc("setConstitution", law, "هشام")).status, 500);
+    assert.equal((await rpc("setConstitution", law, "خالد")).result.rev, 1);
+    assert.match((await rpc("setConstitution", law, "طلال")).error, /تعدّل وأنت تكتب/);
+    assert.match((await rpc("setConstitution", { title: "x", articles: [{ title: "", body: "" }], rev: 1 }, "طلال")).error, /ناقصها/);
+    assert.equal((await rpc("setConstitution", { ...law, title: "دستور 2027 معدل", rev: 1 }, "طلال")).result.rev, 2);
+    assert.equal((await rpc("getConstitutionHistory", {}, "خالد")).result[0].title, "دستور 2027");
+    assert.equal((await db.collection("appConfig").doc("constitution").get()).data().updatedBy, "طلال");
+    ok("الدستور يحرره العميد ونائبه بس، وبدون ما يمسح أحد تعديل الثاني");
+
     // فحص التقييمات
     assert.equal((await rpc("checkRatings", {}, "خالد")).result.flags.length, 0);
     await wait(3500);
@@ -119,7 +152,7 @@ const ok = (label) => console.log("ok  " + label);
     // السجل
     const log = (await rpc("getAuditLog", {}, "طلال")).result;
     const texts = log.map((e) => `${e.actor}|${e.outcome}|${e.text}`);
-    for (const want of [/^هشام\|denied\|استورد طلعات/, /^هشام\|denied\|عدّل الملك/, /^طلال\|ok\|عدّل الملك من خالد إلى نواف/, /^شوكا\|ok\|عرض تسليم/, /^خالد\|ok\|استلم منصب العميد/, /^هشام\|ok\|أرسل تقييمه/, /^مجهول\|denied\|سجّل دخول باسم شوكا/]) assert.ok(texts.some((t) => want.test(t)), String(want));
+    for (const want of [/^هشام\|denied\|استورد طلعات/, /^هشام\|denied\|عدّل الملك/, /^طلال\|ok\|عدّل الملك من خالد إلى نواف/, /^شوكا\|ok\|عرض تسليم/, /^خالد\|ok\|استلم منصب العميد/, /^هشام\|ok\|أرسل تقييمه/, /^مجهول\|denied\|سجّل دخول باسم شوكا/, /^هشام\|denied\|عدّل الدستور/, /^خالد\|ok\|عدّل الدستور: المادة \(1\)/]) assert.ok(texts.some((t) => want.test(t)), String(want));
     assert.ok(!JSON.stringify(log).includes("new-khalid") && !JSON.stringify(log).includes("s1_"));
     assert.ok(!log.some((e) => e.action === "submitRating" && /\d/.test(e.text)));
     ok("السجل يكتب مين سوّى وش، بدون كلمات مرور ولا أرقام التقييم");

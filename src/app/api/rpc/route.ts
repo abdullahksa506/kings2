@@ -13,6 +13,8 @@ import { createSession, verifySession, revokeSessions } from "@/lib/sessions.ser
 import { getGovernance } from "@/lib/governance.server";
 import { describeAction, deviceOf, readAudit, shouldRecord, writeAudit } from "@/lib/audit.server";
 import { checkRatings } from "@/lib/ratingsAudit.server";
+import { isCurrentSeason, SEASON_YEAR } from "@/lib/season";
+import { cleanConstitution, changedArticles } from "@/lib/constitution";
 import { sendPushNotification } from "@/lib/pushHelper";
 import { createNextWeek } from "@/lib/weekLifecycle.server";
 // 💾 نسخ احتياطية للتقييمات. للحذف الكامل: REMOVED_FEATURES.md
@@ -261,6 +263,11 @@ async function handleRpc(request: Request, ctx: RpcContext) {
             return NextResponse.json({ error: "الموقع مقفل حالياً" }, { status: 403 });
         }
 
+        // سنة محفوظة: ما أحد يعدّلها من الموقع، حتى العميد.
+        if (ctx.note?.archived) {
+            return NextResponse.json({ error: "هذي الطلعة من سنة 2026، وهي محفوظة وما تتعدل" }, { status: 409 });
+        }
+
         const normalizeNickName = (value: unknown, fallback: string): string => {
             if (typeof value !== "string") return fallback;
             const cleaned = value.trim().replace(/\s+/g, " ");
@@ -282,12 +289,12 @@ async function handleRpc(request: Request, ctx: RpcContext) {
                 const c = Number(payload?.currentCycle);
                 if (!Number.isInteger(c) || c < 1 || c > 999) throw new Error("رقم دورة غير صالح");
                 const applyToCurrent = payload?.applyToCurrentWeek === true;
-                await adminDb.collection("appConfig").doc("main").set({ currentCycle: c, updatedAt: Timestamp.now() }, { merge: true });
+                await adminDb.collection("appConfig").doc("main").set({ currentCycle: c, cycleSeason: SEASON_YEAR, updatedAt: Timestamp.now() }, { merge: true });
                 // Optionally retag the active pending week into the new cycle.
                 if (applyToCurrent) {
                     const pendingSnap = await adminDb.collection("weeks").where("status", "==", "pending").get();
                     const batch = adminDb.batch();
-                    pendingSnap.forEach((d) => batch.update(d.ref, { cycleNumber: c }));
+                    pendingSnap.forEach((d) => { if (isCurrentSeason(d.data())) batch.update(d.ref, { cycleNumber: c }); });
                     await batch.commit();
                 }
                 return NextResponse.json({ result: { currentCycle: c } });
@@ -299,9 +306,10 @@ async function handleRpc(request: Request, ctx: RpcContext) {
                 // never throw, they just quietly skew stats) so the dean can see &
                 // fix them before the friends notice. Returns a list of issues.
                 const wSnap = await adminDb.collection("weeks").get();
-                const weeks = wSnap.docs.map((d) => ({ id: d.id, ...(d.data() as any) }));
+                const weeks = wSnap.docs.filter((d) => isCurrentSeason(d.data())).map((d) => ({ id: d.id, ...(d.data() as any) }));
+                const archivedIds = new Set(wSnap.docs.filter((d) => !isCurrentSeason(d.data())).map((d) => d.id));
                 const rSnap = await adminDb.collection("ratings").get();
-                const ratings = rSnap.docs.map((d) => ({ id: d.id, ...(d.data() as any) }));
+                const ratings = rSnap.docs.map((d) => ({ id: d.id, ...(d.data() as any) })).filter((r) => !archivedIds.has(r.weekId));
 
                 const issues: { type: string; severity: "high" | "medium" | "low"; message: string; weekId?: string }[] = [];
 
@@ -1276,10 +1284,12 @@ async function handleRpc(request: Request, ctx: RpcContext) {
                 // ما دام التقييم مفتوح، العضو ما يشوف المتوسط ولا مين قيّم. قبل كان يقدر يراقب
                 // المجموع وهو يتغير ويطلّع رقم كل واحد بالضبط قبل ما ينقفل التقييم.
                 const openWeeks = new Set<string>();
-                if (!isAdmin) {
-                    const openSnap = await adminDb.collection("weeks").where("ratingEnabled", "==", true).get();
-                    openSnap.forEach((d) => { openWeeks.add(d.id); });
-                }
+                const seasonWeeks = new Set<string>();
+                const allWeeksSnap = await adminDb.collection("weeks").get();
+                allWeeksSnap.forEach((d) => {
+                    if (isCurrentSeason(d.data())) seasonWeeks.add(d.id);
+                    if (!isAdmin && (d.data() as { ratingEnabled?: boolean }).ratingEnabled) openWeeks.add(d.id);
+                });
                 const weeks: Record<string, { sum: number; count: number; raters: string[] }> = {};
                 const byUser: Record<string, { sum: number; count: number }> = {};
                 const detail: { weekId: string; userName: string; score: number }[] = [];
@@ -1313,7 +1323,7 @@ async function handleRpc(request: Request, ctx: RpcContext) {
                     weeks[weekId].count += 1;
                     if (who && !weeks[weekId].raters.includes(who)) weeks[weekId].raters.push(who);
 
-                    if (who && who !== "System_Import") {
+                    if (who && who !== "System_Import" && seasonWeeks.has(weekId)) {
                         if (!byUser[who]) byUser[who] = { sum: 0, count: 0 };
                         byUser[who].sum += score;
                         byUser[who].count += 1;
@@ -1355,6 +1365,30 @@ async function handleRpc(request: Request, ctx: RpcContext) {
             case "getAuditLog": {
                 if (!isAdmin) throw new Error("Dean only");
                 return NextResponse.json({ result: await readAudit(Number(payload?.before) || undefined) });
+            }
+
+            // 📜 الدستور: العميد ونائبه يحررونه، وكل نسخة قديمة تنحفظ
+            case "setConstitution": {
+                if (!isAdmin) throw new Error("Dean only");
+                const next = cleanConstitution(payload);
+                const currentRef = adminDb.collection("appConfig").doc("constitution");
+                const saved = await adminDb.runTransaction(async (tx) => {
+                    const snap = await tx.get(currentRef);
+                    const current = snap.exists ? (snap.data() as any) : null;
+                    const rev = Number(current?.rev || 0);
+                    if (Number(payload?.rev) !== rev) throw new Error("الدستور تعدّل وأنت تكتب. انسخ تعديلك، وافتح الدستور من جديد");
+                    if (current) tx.set(adminDb.collection("constitutionHistory").doc(String(rev)), current);
+                    tx.set(currentRef, { ...next, rev: rev + 1, updatedAt: Date.now(), updatedBy: authName });
+                    return { rev: rev + 1, changed: changedArticles(current?.articles, next.articles) };
+                });
+                ctx.note = { text: saved.changed.length ? `عدّل الدستور: ${saved.changed.slice(0, 5).join("، ")}${saved.changed.length > 5 ? ` و${saved.changed.length - 5} غيرها` : ""}` : "حفظ الدستور" };
+                return NextResponse.json({ result: { rev: saved.rev } });
+            }
+
+            case "getConstitutionHistory": {
+                if (!isAdmin) throw new Error("Dean only");
+                const old = await adminDb.collection("constitutionHistory").orderBy("rev", "desc").limit(20).get();
+                return NextResponse.json({ result: old.docs.map((d) => d.data()) });
             }
 
             case "checkRatings": {
@@ -1630,14 +1664,15 @@ async function handleRpc(request: Request, ctx: RpcContext) {
                 // deleting "the first match" could nuke the wrong week + its ratings.
                 // Refuse when ambiguous — the dean deletes by id via deleteWeekById.
                 const weekQuery = await adminDb.collection("weeks").where("weekNumber", "==", weekNumber).get();
-                if (weekQuery.empty) {
+                const inSeason = weekQuery.docs.filter((d) => isCurrentSeason(d.data()));
+                if (inSeason.length === 0) {
                     return NextResponse.json({ error: `Week ${weekNumber} not found` }, { status: 404 });
                 }
-                if (weekQuery.size > 1) {
+                if (inSeason.length > 1) {
                     return NextResponse.json({ error: `أكثر من أسبوع يحمل الرقم ${weekNumber} — احذف بالمعرّف (id) من منظّم الدورات` }, { status: 409 });
                 }
 
-                const weekDoc = weekQuery.docs[0];
+                const weekDoc = inSeason[0];
                 const weekId = weekDoc.id;
 
                 const ratingsQuery = await adminDb.collection("ratings").where("weekId", "==", weekId).get();

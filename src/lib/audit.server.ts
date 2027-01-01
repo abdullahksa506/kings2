@@ -5,6 +5,7 @@
  */
 
 import { adminDb } from "@/lib/firebase-admin";
+import { isCurrentSeason } from "@/lib/season";
 
 /** سجل الموقع: مين سوّى وش ومتى. للكل بنفس الطريقة، وما ينحذف من الواجهة. */
 export type AuditEntry = {
@@ -93,11 +94,13 @@ const LABELS: Record<string, (p: Payload, by: string, w: Week | null) => string>
     getUsersWithResetCodes: () => "فتح أكواد الاسترجاع",
     getPushSubscriptions: () => "فتح اشتراكات الإشعارات",
     getAuditLog: () => "فتح سجل الموقع",
+    setConstitution: () => "عدّل الدستور",
+    getConstitutionHistory: () => "فتح نسخ الدستور السابقة",
     checkRatings: () => "فحص سلامة التقييمات",
 };
 
 /** قراءات: تهمنا إذا انرفضت بس، عشان ما يمتلي السجل من فتح اللوحة. */
-const READS = new Set(["listOpenRatings", "getAllUsers", "getUsersWithResetCodes", "getPushSubscriptions", "getAuditLog"]);
+const READS = new Set(["listOpenRatings", "getAllUsers", "getUsersWithResetCodes", "getPushSubscriptions", "getAuditLog", "getConstitutionHistory"]);
 const NOISE = /Too many requests/;
 
 export function deviceOf(request: Request): string {
@@ -110,7 +113,7 @@ export function deviceOf(request: Request): string {
 }
 
 /** ينحسب قبل التنفيذ عشان نلقط القيم القديمة واسم الأسبوع قبل ما ينحذف. */
-export async function describeAction(action: string, payload: unknown, actor: string): Promise<{ text: string; weekId?: string } | null> {
+export async function describeAction(action: string, payload: unknown, actor: string): Promise<{ text: string; weekId?: string; archived?: boolean } | null> {
     const label = LABELS[action];
     if (!label) return null;
     const p = (payload && typeof payload === "object" ? payload : {}) as Payload;
@@ -121,7 +124,7 @@ export async function describeAction(action: string, payload: unknown, actor: st
         week = snap?.exists ? (snap.data() as Week) : null;
     }
     const where = week ? ` · طلعة ${show(week.restaurant)}${week.king ? ` (${week.king})` : ""}` : "";
-    return { text: label(p, actor, week) + where, ...(weekId ? { weekId } : {}) };
+    return { text: label(p, actor, week) + where, ...(weekId ? { weekId } : {}), archived: !!week && !isCurrentSeason(week) };
 }
 
 // سقف للمرفوض: عضو يكرر نفس المحاولة ما يغرّق السجل.

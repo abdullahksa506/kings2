@@ -5,10 +5,11 @@
 import { adminDb } from "@/lib/firebase-admin";
 import type { WeekSession } from "@/lib/services";
 import { KING_ORDER } from "@/lib/weekLifecycle.server";
+import { isCurrentSeason } from "@/lib/season";
 
 export async function getReminderWeek(): Promise<WeekSession | null> {
     const snap = await adminDb.collection("weeks").where("status", "==", "pending").get();
-    const weeks = snap.docs.map(d => ({ id: d.id, ...d.data() } as WeekSession));
+    const weeks = snap.docs.map(d => ({ id: d.id, ...d.data() } as WeekSession)).filter(isCurrentSeason);
     const ms = (w: WeekSession) => w.createdAt?.toMillis?.() ?? w.weekNumber ?? 0;
     return weeks.sort((a, b) => ms(b) - ms(a))[0] ?? null;
 }

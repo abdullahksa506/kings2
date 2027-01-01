@@ -28,7 +28,7 @@ const snapshot = rows => {const docs = makeDocs(rows); return {docs, forEach: fn
 async function run(weeks, ratings = [], config = {}) {
   const api = {exports: {}};
   const adminDb = {collection: name => ({get: async () => snapshot(name === 'weeks' ? weeks : ratings), doc: () => ({get: async () => ({data: () => config})})})};
-  vm.runInNewContext(compiled, {exports: api.exports, require: name => {assert.equal(name, '@/lib/firebase-admin'); return {adminDb};}});
+  vm.runInNewContext(compiled, {exports: api.exports, require: name => {if (name === '@/lib/season') return {isCurrentSeason: () => true}; assert.equal(name, '@/lib/firebase-admin'); return {adminDb};}});
   return api.exports.computeCorrectedRanking();
 }
 const complete = (cycles, scores = {}) => cycles.flatMap(cycle => names.map((king, index) => ({id: `w${cycle}_${index}`, king, cycleNumber: cycle, status: 'completed', historicalAverageRating: king === names[0] ? (scores[cycle] ?? 4) : 4})));

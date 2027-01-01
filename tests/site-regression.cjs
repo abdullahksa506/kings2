@@ -11,7 +11,8 @@ const parse=f=>ts.createSourceFile(f,read(f),ts.ScriptTarget.Latest,true,f.endsW
 function all(tree,pred){const found=[];function visit(n){if(pred(n))found.push(n);ts.forEachChild(n,visit);}visit(tree);return found;}
 const treeServices=parse('src/lib/services.ts'),treeRpc=parse('src/app/api/rpc/route.ts');
 const helpers=all(treeServices,n=>ts.isFunctionDeclaration(n)&&['isHistoricalWeek','isJunkWeek','isRealOuting','isCompetitiveWeek','outingAverage','meanRatedWeeks'].includes(n.name?.text)).map(n=>n.getText(treeServices)).join('\n');
-function exec(code,context={}){const exports={};const ctx={exports,VALID_NAMES:names,VALID_NAMES_RPC:names,console,TextEncoder,crypto:require('node:crypto').webcrypto,...context};vm.runInNewContext(ts.transpileModule(code,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,ctx);return exports;}
+const season={isCurrentSeason:()=>true,SEASON_YEAR:2027,cycleFromConfig:c=>c?.currentCycle||1};
+function exec(code,context={}){if(context.require){const inner=context.require;context={...context,require:n=>n==='@/lib/season'?season:inner(n)};}const exports={};const ctx={isCurrentSeason:()=>true,SEASON_YEAR:2027,cycleFromConfig:c=>c?.currentCycle||1,exports,VALID_NAMES:names,VALID_NAMES_RPC:names,console,TextEncoder,crypto:require('node:crypto').webcrypto,...context};vm.runInNewContext(ts.transpileModule(code,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,ctx);return exports;}
 const helperExports=exec(helpers+';exports.outingAverage=outingAverage;exports.meanRatedWeeks=meanRatedWeeks;');
 const passwordNode=all(treeRpc,n=>ts.isFunctionDeclaration(n)&&n.name?.text==='requirePassword')[0];
 const passwordExports=exec(passwordNode.getText(treeRpc)+';exports.requirePassword=requirePassword;');
