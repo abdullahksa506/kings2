@@ -19,7 +19,7 @@ const toDraft = (c: Constitution, rev = c.rev): Draft => ({ title: c.title, rev,
 const field = "w-full rounded-xl border border-slate-600 bg-slate-950 px-3 py-2.5 text-base text-slate-100 focus:border-amber-400 focus:outline-none";
 const button = "rounded-xl px-4 py-2.5 text-sm font-bold disabled:opacity-50";
 
-export default function ConstitutionModal({ isOpen, onClose, canEdit = false }: { isOpen: boolean; onClose: () => void; canEdit?: boolean }) {
+export default function ConstitutionModal({ isOpen, onClose, canEdit = false, startEditing = false }: { isOpen: boolean; onClose: () => void; canEdit?: boolean; startEditing?: boolean }) {
     const [saved, setSaved] = useState<Constitution | null>(null);
     const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
     const [draft, setDraft] = useState<Draft | null>(null);
@@ -32,10 +32,15 @@ export default function ConstitutionModal({ isOpen, onClose, canEdit = false }: 
         if (!isOpen) return;
         let alive = true;
         services.getConstitution()
-            .then((c) => { if (alive) { setSaved(c); setState("ready"); } })
+            .then((c) => {
+                if (!alive) return;
+                setSaved(c);
+                setState("ready");
+                if (canEdit && startEditing) setDraft((d) => d ?? toDraft(c || DEFAULT_CONSTITUTION));
+            })
             .catch(() => { if (alive) setState("failed"); });
         return () => { alive = false; };
-    }, [isOpen]);
+    }, [isOpen, canEdit, startEditing]);
 
     if (!isOpen) return null;
 

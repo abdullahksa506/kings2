@@ -24,6 +24,7 @@ const GlobalLeaderboard = dynamic(() => import("./GlobalLeaderboard"), { ssr: fa
 const KingsLeaderboard = dynamic(() => import("./KingsLeaderboard"), { ssr: false });
 // 📊 القائمة المصححة (مواد الدستور v12). للحذف: REMOVED_FEATURES.md
 const CorrectedLeaderboard = dynamic(() => import("./CorrectedLeaderboard"), { ssr: false });
+const DeanTaskCard = dynamic(() => import("./DeanTaskCard"), { ssr: false });
 const ConstitutionModal = dynamic(() => import("./ConstitutionModal"), { ssr: false });
 // Heavy panels — code-split so they only load when first opened.
 const RestaurantMapPanel = dynamic(() => import("./RestaurantMapPanel"), { ssr: false });
@@ -473,6 +474,7 @@ export default function Dashboard() {
 
     // Constitution State
     const [isConstitutionOpen, setIsConstitutionOpen] = useState(false);
+    const [constitutionEdit, setConstitutionEdit] = useState(false);
 
     // Mini-game State
 
@@ -1207,6 +1209,11 @@ export default function Dashboard() {
                         </form>
                     </div>
                 </div>
+            )}
+
+            {/* 📋 مهمة العميد: تطلع لخالد لين يحدّث الدستور */}
+            {user?.role === "dean" && user.name === "خالد" && (
+                <DeanTaskCard editorOpen={isConstitutionOpen} onStart={() => { setConstitutionEdit(true); setIsConstitutionOpen(true); }} />
             )}
 
             {/* Dean's Admin Panel */}
@@ -2439,8 +2446,9 @@ export default function Dashboard() {
             {isConstitutionOpen && (
                 <ConstitutionModal
                     canEdit={user?.role === "dean"}
+                    startEditing={constitutionEdit}
                     isOpen={isConstitutionOpen}
-                    onClose={() => setIsConstitutionOpen(false)}
+                    onClose={() => { setIsConstitutionOpen(false); setConstitutionEdit(false); }}
                 />
             )}
 
